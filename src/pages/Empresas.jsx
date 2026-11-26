@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import styled, { keyframes } from 'styled-components';
 import { Header } from '../componentes/Header.jsx';
@@ -12,9 +13,11 @@ import { normalizarTexto } from '../utils/normalizarTexto.js';
 import { HorarioSemanalInput } from '../componentes/HorarioSemanalInput.jsx';
 import { estaForaDoHorarioDaEmpresa, semanaTemAlgum } from '../utils/horarioSemanal.js';
 import { useToast } from '../componentes/Toast.jsx';
+import { TIPOS_ORGAO, labelTipoOrgao } from '../constants/tiposOrgao.js';
 
 export function Empresas() {
   const mostrar = useToast();
+  const navigate = useNavigate();
 
   const [empresas, setEmpresas] = useState([]);
   const [carregando, setCarregando] = useState(true);
@@ -43,15 +46,6 @@ export function Empresas() {
   const [respostaMathDelete, setRespostaMathDelete] = useState('');
 
 
-  const TIPOS_ORGAO = [
-    { valor: 'prefeitura', rotulo: 'Prefeitura' },
-    { valor: 'camara', rotulo: 'Câmara Municipal' },
-    { valor: 'autarquia', rotulo: 'Autarquia' },
-    { valor: 'consorcio', rotulo: 'Consórcio' },
-  ];
-  function labelTipoOrgao(valor) {
-    return TIPOS_ORGAO.find((t) => t.valor === valor)?.rotulo || 'Prefeitura';
-  }
 
   const [paginaAtual, setPaginaAtual] = useState(1);
   const itensPorPagina = 15;
@@ -469,6 +463,9 @@ export function Empresas() {
               params={{ estado: filtroEstado || undefined }}
               label="Exportar"
             />
+            <InfoButton onClick={() => navigate('/empresas/prospeccao')} className="btn-mobile">
+              <i className="fa-solid fa-list-check"></i> Prospecção
+            </InfoButton>
             <InfoButton onClick={() => setModalIBGEAberto(true)} className="btn-mobile">
               <i className="fa-solid fa-file-import"></i> Importar IBGE
             </InfoButton>

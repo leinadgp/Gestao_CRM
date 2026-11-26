@@ -13,6 +13,7 @@ import { Home } from './pages/Home.jsx';
 import { Contatos } from './pages/Contatos.jsx';
 import { Login } from './pages/Login.jsx';
 import { Empresas } from './pages/Empresas.jsx';
+import { Prospeccao } from './pages/Prospeccao.jsx';
 import { Funil } from './pages/Funil.jsx';
 import { Disparos } from './pages/Disparos.jsx';
 import { Campanhas } from './pages/Campanhas.jsx';
@@ -113,6 +114,7 @@ export function App() {
           <Route path="/tarefas" element={<RotaProtegida titulo="Tarefas"><Tarefas /></RotaProtegida>} />
           <Route path="/dashboard" element={<RotaProtegida titulo="Métricas Globais"><Dashboard /></RotaProtegida>} />
           <Route path="/empresas" element={<RotaProtegida titulo="Órgãos Públicos"><Empresas /></RotaProtegida>} />
+          <Route path="/empresas/prospeccao" element={<RotaProtegida titulo="Prospecção por Cargo"><Prospeccao /></RotaProtegida>} />
           <Route path="/disparos" element={<RotaProtegida titulo="Máquina de Disparos"><Disparos /></RotaProtegida>} />
           <Route path="/landing-pages" element={<RotaProtegida titulo="Landing Pages"><LandingPages /></RotaProtegida>} />
           <Route path="/configuracoes" element={<RotaProtegida titulo="Configurações"><Configuracoes /></RotaProtegida>} />
