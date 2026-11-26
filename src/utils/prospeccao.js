@@ -1,8 +1,9 @@
 import { normalizarListaJson, normalizarCargosJson } from './jsonHelpers.js';
 
 /**
- * Regras da prospecção por cargo: quando um órgão tem o contato daquele cargo
- * completo (e-mail e telefone), parcial (um dos dois) ou nenhum.
+ * Regras da prospecção por cargo: um órgão está completo quando tem o e-mail
+ * do contato daquele cargo e o telefone do órgão, parcial com um dos dois e
+ * vazio sem nenhum.
  */
 
 export const STATUS_COBERTURA = { COMPLETO: 'completo', PARCIAL: 'parcial', VAZIO: 'vazio' };
@@ -28,23 +29,16 @@ export function emailsValidos(contato) {
   return lista.filter((email) => !comErro.has(chaveEmail(email)));
 }
 
-/** Telefones do contato, incluindo o WhatsApp pessoal. */
-export function telefonesDoContato(contato) {
-  const telefones = normalizarListaJson(contato?.telefones_json, []);
-  const lista = telefones.length ? telefones : separarLista(contato?.telefones);
-  const whatsapp = String(contato?.whatsapp_pessoal || '').trim();
-  return whatsapp ? [...lista, whatsapp] : lista;
-}
-
 /**
- * Cobertura do cargo num órgão, somando todos os contatos daquele cargo:
- * e-mail num contato e telefone em outro já é completo.
- * Opt-outs e congelamento não mudam a cor — o que se mede é se o dado existe.
+ * Cobertura do cargo num órgão: e-mail válido em algum contato do cargo +
+ * telefone do próprio órgão. O telefone do contato não conta — a equipe liga
+ * para a prefeitura. Opt-outs e congelamento não mudam a cor: o que se mede
+ * é se o dado existe.
  */
-export function coberturaDoCargo(contatos) {
+export function coberturaDoCargo(contatos, telefonesOrgao) {
   const lista = Array.isArray(contatos) ? contatos : [];
   const temEmail = lista.some((contato) => emailsValidos(contato).length > 0);
-  const temTelefone = lista.some((contato) => telefonesDoContato(contato).length > 0);
+  const temTelefone = String(telefonesOrgao ?? '').trim() !== '';
   let status = STATUS_COBERTURA.VAZIO;
   if (temEmail && temTelefone) status = STATUS_COBERTURA.COMPLETO;
   else if (temEmail || temTelefone) status = STATUS_COBERTURA.PARCIAL;
@@ -56,8 +50,6 @@ export function montarPayloadNovoContato(form, empresaId, cargo) {
   return {
     nome: String(form?.nome || '').trim(),
     emails_json: separarLista(form?.emails),
-    telefones_json: separarLista(form?.telefones),
-    whatsapp_pessoal: String(form?.whatsapp || '').trim(),
     cargos_json: [cargo],
     empresa_id: empresaId,
   };
@@ -65,14 +57,15 @@ export function montarPayloadNovoContato(form, empresaId, cargo) {
 
 /**
  * Corpo do PUT /contatos/:id. O backend sobrescreve todas as colunas, então
- * tudo o que o formulário da prospecção não mostra é reenviado como estava.
+ * tudo o que o formulário da prospecção não mostra (só nome e e-mail) é
+ * reenviado como estava.
  */
 export function montarPayloadEdicaoContato(original, form) {
   return {
     nome: String(form?.nome || '').trim(),
     emails_json: separarLista(form?.emails),
-    telefones_json: separarLista(form?.telefones),
-    whatsapp_pessoal: String(form?.whatsapp || '').trim(),
+    telefones_json: normalizarListaJson(original?.telefones_json, []),
+    whatsapp_pessoal: original?.whatsapp_pessoal ?? null,
     cargos_json: normalizarCargosJson(original?.cargos_json, []),
     empresa_id: original?.empresa_id ?? null,
     nao_quero_email: !!original?.nao_quero_email,

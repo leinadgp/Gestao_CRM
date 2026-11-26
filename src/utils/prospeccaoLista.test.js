@@ -38,4 +38,6 @@ describe('contarPorStatus / ufsPresentes / montarLinhas', () => {
   it('UFs presentes ordenadas, sem vazio', () => expect(ufsPresentes(L)).toEqual(['RS', 'SC']));
   it('montarLinhas calcula a cobertura', () =>
     expect(montarLinhas([{ id: 9, nome: 'X', estado: 'RS', cidade: 'X', contatos: [] }])[0].cobertura.status).toBe('vazio'));
+  it('montarLinhas usa o telefone do órgão', () =>
+    expect(montarLinhas([{ id: 9, nome: 'X', estado: 'RS', cidade: 'X', telefones: '(51) 3333-0000', contatos: [] }])[0].cobertura.status).toBe('parcial'));
 });

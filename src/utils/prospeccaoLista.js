@@ -42,7 +42,7 @@ export function filtrosParaUrl(filtros) {
 
 /** Resposta de GET /empresas/prospeccao → linhas com a cobertura calculada. */
 export function montarLinhas(empresas) {
-  return (empresas || []).map((empresa) => ({ ...empresa, cobertura: coberturaDoCargo(empresa.contatos) }));
+  return (empresas || []).map((empresa) => ({ ...empresa, cobertura: coberturaDoCargo(empresa.contatos, empresa.telefones) }));
 }
 
 export function filtrarLinhas(linhas, { ufs = [], status = '', busca = '' } = {}) {

@@ -4,24 +4,19 @@ import styled from 'styled-components';
 import { useToast } from './Toast.jsx';
 import { StatusCobertura } from './StatusCobertura.jsx';
 import { normalizarListaJson } from '../utils/jsonHelpers.js';
-import {
-  emailsValidos, telefonesDoContato, separarLista, montarPayloadNovoContato, montarPayloadEdicaoContato,
-} from '../utils/prospeccao.js';
+import { emailsValidos, separarLista, montarPayloadNovoContato, montarPayloadEdicaoContato } from '../utils/prospeccao.js';
 
-const FORM_VAZIO = { nome: '', emails: '', telefones: '', whatsapp: '' };
+// Do contato só se controla o e-mail: o telefone usado é o do órgão.
+const FORM_VAZIO = { nome: '', emails: '' };
 
 const todosEmails = (contato) => {
   const lista = normalizarListaJson(contato.emails_json, []);
   return lista.length ? lista : separarLista(contato.emails);
 };
-const telefonesProprios = (contato) => {
-  const lista = normalizarListaJson(contato.telefones_json, []);
-  return lista.length ? lista : separarLista(contato.telefones);
-};
 
 /**
- * Modal de um órgão na prospecção: mostra os contatos do cargo, edita um
- * existente ou cadastra um novo já ligado ao órgão e ao cargo.
+ * Modal de um órgão na prospecção: mostra o telefone do órgão e os contatos do
+ * cargo, edita um existente ou cadastra um novo já ligado ao órgão e ao cargo.
  */
 export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualizando = false, onFechar, onSalvo }) {
   const mostrar = useToast();
@@ -33,20 +28,45 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
   // cliques no mesmo instante passariam pela checagem e criariam dois contatos.
   const travaSalvar = useRef(false);
   const [carregandoContatoId, setCarregandoContatoId] = useState(null);
+  // null = mostrando o telefone; texto = editando o telefone do órgão
+  const [telefoneEditando, setTelefoneEditando] = useState(null);
+  const [salvandoTelefone, setSalvandoTelefone] = useState(false);
+  const travaTelefone = useRef(false);
   // A lista do modal pode ser de horas atrás (ou de antes do último salvar).
   // Enquanto ela recarrega, nada de editar/criar a partir dela.
   const bloqueado = atualizando || carregandoContatoId !== null;
+  const ocupado = salvando || salvandoTelefone;
+  const telefoneOrgao = String(linha.telefones || '').trim();
 
-  // Esc fecha primeiro o formulário (sem perder o modal), depois o modal.
+  // Esc fecha primeiro o formulário aberto (sem perder o modal), depois o modal.
   useEffect(() => {
     function aoTeclar(e) {
-      if (e.key !== 'Escape' || salvando) return;
+      if (e.key !== 'Escape' || ocupado) return;
       if (editando) setEditando(null);
+      else if (telefoneEditando !== null) setTelefoneEditando(null);
       else onFechar();
     }
     window.addEventListener('keydown', aoTeclar);
     return () => window.removeEventListener('keydown', aoTeclar);
-  }, [editando, salvando, onFechar]);
+  }, [editando, telefoneEditando, ocupado, onFechar]);
+
+  async function salvarTelefone(e) {
+    e.preventDefault();
+    if (travaTelefone.current) return;
+    travaTelefone.current = true;
+    setSalvandoTelefone(true);
+    try {
+      await axios.patch(`${apiUrl}/empresas/${linha.id}/telefones`, { telefones: telefoneEditando }, getHeaders());
+      mostrar('Telefone salvo.', 'sucesso');
+      setTelefoneEditando(null);
+      onSalvo();
+    } catch (erro) {
+      mostrar(erro.response?.data?.erro || 'Erro ao salvar o telefone.', 'erro');
+    } finally {
+      travaTelefone.current = false;
+      setSalvandoTelefone(false);
+    }
+  }
 
   function abrirNovo() {
     setForm(FORM_VAZIO);
@@ -66,12 +86,7 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
         return;
       }
       const atual = { ...res.data.contato, emails_com_erro: contato.emails_com_erro };
-      setForm({
-        nome: atual.nome || '',
-        emails: todosEmails(atual).join(', '),
-        telefones: telefonesProprios(atual).join(', '),
-        whatsapp: atual.whatsapp_pessoal || '',
-      });
+      setForm({ nome: atual.nome || '', emails: todosEmails(atual).join(', ') });
       setEditando(atual);
     } catch (erro) {
       mostrar(erro.response?.data?.erro || 'Não foi possível carregar o contato.', 'erro');
@@ -110,7 +125,7 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
   const contatos = linha.contatos || [];
 
   return (
-    <Overlay onMouseDown={(e) => { if (e.target === e.currentTarget && !editando && !salvando) onFechar(); }}>
+    <Overlay onMouseDown={(e) => { if (e.target === e.currentTarget && !editando && telefoneEditando === null && !ocupado) onFechar(); }}>
       <Conteudo role="dialog" aria-modal="true" aria-label={`Contatos de ${cargo} em ${linha.nome}`}>
         <Cabecalho>
           <div>
@@ -121,7 +136,7 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
               {atualizando && <span className="atualizando"><i className="fa-solid fa-rotate fa-spin"></i> Atualizando…</span>}
             </div>
           </div>
-          <FecharButton type="button" onClick={onFechar} aria-label="Fechar" disabled={salvando}>&times;</FecharButton>
+          <FecharButton type="button" onClick={onFechar} aria-label="Fechar" disabled={ocupado}>&times;</FecharButton>
         </Cabecalho>
 
         <Corpo>
@@ -137,14 +152,6 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
                   <label htmlFor="pc-emails">E-mails <small>(separados por vírgula)</small></label>
                   <input id="pc-emails" placeholder="nome@prefeitura.gov.br" {...campo('emails')} />
                 </Grupo>
-                <Grupo>
-                  <label htmlFor="pc-telefones">Telefones <small>(separados por vírgula)</small></label>
-                  <input id="pc-telefones" placeholder="(51) 3333-0000" {...campo('telefones')} />
-                </Grupo>
-                <Grupo>
-                  <label htmlFor="pc-whatsapp">WhatsApp</label>
-                  <input id="pc-whatsapp" placeholder="(51) 99999-0000" {...campo('whatsapp')} />
-                </Grupo>
               </Grade>
               {editando === 'novo' && (
                 <Aviso><i className="fa-solid fa-circle-info"></i> O contato entra com o cargo <strong>{cargo}</strong> neste órgão.</Aviso>
@@ -158,6 +165,33 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
             </form>
           ) : (
             <>
+              <BlocoTelefone>
+                <div className="titulo"><i className="fa-solid fa-phone"></i> Telefone do órgão</div>
+                {telefoneEditando === null ? (
+                  <div className="linha">
+                    {telefoneOrgao ? <span className="numero">{telefoneOrgao}</span> : <span className="falta">não cadastrado</span>}
+                    <BotaoSecundario type="button" onClick={() => setTelefoneEditando(telefoneOrgao)} disabled={bloqueado}>
+                      {telefoneOrgao ? <><i className="fa-solid fa-pen"></i> Editar</> : <><i className="fa-solid fa-plus"></i> Cadastrar</>}
+                    </BotaoSecundario>
+                  </div>
+                ) : (
+                  <form className="linha" onSubmit={salvarTelefone}>
+                    <input
+                      aria-label="Telefone do órgão"
+                      autoFocus
+                      maxLength={100}
+                      placeholder="(51) 3333-0000"
+                      value={telefoneEditando}
+                      onChange={(e) => setTelefoneEditando(e.target.value)}
+                    />
+                    <BotaoSecundario type="button" onClick={() => setTelefoneEditando(null)} disabled={salvandoTelefone}>Cancelar</BotaoSecundario>
+                    <BotaoPrimario type="submit" disabled={salvandoTelefone}>
+                      {salvandoTelefone ? 'Salvando...' : <><i className="fa-solid fa-check"></i> Salvar</>}
+                    </BotaoPrimario>
+                  </form>
+                )}
+              </BlocoTelefone>
+
               {contatos.length === 0 ? (
                 <Vazio>Nenhum contato com o cargo {cargo} neste órgão.</Vazio>
               ) : (
@@ -165,8 +199,6 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
                   {contatos.map((contato) => {
                     const validos = emailsValidos(contato);
                     const comErro = todosEmails(contato).filter((email) => !validos.includes(email));
-                    const whatsapp = String(contato.whatsapp_pessoal || '').trim();
-                    const telefones = telefonesDoContato(contato).filter((t) => t !== whatsapp);
                     return (
                       <ItemContato key={contato.id}>
                         <div className="info">
@@ -175,12 +207,9 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
                           {comErro.map((email) => (
                             <span key={email} className="erro" title="E-mail voltou com erro"><i className="fa-solid fa-envelope"></i> <s>{email}</s> (com erro)</span>
                           ))}
-                          {telefones.map((tel) => <span key={tel}><i className="fa-solid fa-phone"></i> {tel}</span>)}
-                          {whatsapp && <span><i className="fa-brands fa-whatsapp"></i> {whatsapp}</span>}
                           {!validos.length && <span className="falta">sem e-mail válido</span>}
-                          {!telefones.length && !whatsapp && <span className="falta">sem telefone</span>}
                         </div>
-                        <BotaoSecundario type="button" onClick={() => abrirEdicao(contato)} disabled={bloqueado}>
+                        <BotaoSecundario type="button" onClick={() => abrirEdicao(contato)} disabled={bloqueado || telefoneEditando !== null}>
                           <i className="fa-solid fa-pen"></i> {carregandoContatoId === contato.id ? 'Abrindo…' : 'Editar'}
                         </BotaoSecundario>
                       </ItemContato>
@@ -188,7 +217,7 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualiz
                   })}
                 </Lista>
               )}
-              <BotaoPrimario type="button" onClick={abrirNovo} className="novo" disabled={bloqueado}>
+              <BotaoPrimario type="button" onClick={abrirNovo} className="novo" disabled={bloqueado || telefoneEditando !== null}>
                 <i className="fa-solid fa-plus"></i> Novo contato
               </BotaoPrimario>
             </>
@@ -221,6 +250,16 @@ const Corpo = styled.div`
   padding: 20px 25px; overflow-y: auto; background: #fbfbfc;
   h4 { margin: 0 0 15px 0; color: #2c3e50; }
   .novo { margin-top: 15px; }
+`;
+const BlocoTelefone = styled.div`
+  margin-bottom: 16px; padding: 12px 15px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px;
+  .titulo { font-size: 0.78rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px;
+    i { margin-right: 6px; } }
+  .linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .numero { flex: 1; font-weight: 600; color: #2c3e50; word-break: break-word; }
+  .falta { flex: 1; color: #b45309; font-style: italic; }
+  input { flex: 1; min-width: 180px; padding: 9px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.95rem; outline: none;
+    &:focus { border-color: #007bff; box-shadow: 0 0 0 3px rgba(0,123,255,0.1); } }
 `;
 const Lista = styled.div`display: flex; flex-direction: column; gap: 10px;`;
 const ItemContato = styled.div`

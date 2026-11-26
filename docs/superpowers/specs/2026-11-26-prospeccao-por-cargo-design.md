@@ -15,13 +15,21 @@ no banco local, "Secretária da Fazenda" cobre 22 das 2.600 prefeituras.
 ## Objetivos
 
 - Escolher **um cargo** e ver todas as prefeituras com uma cor de cobertura:
-  - 🟢 **verde**: tem e-mail **e** telefone para aquele cargo
-  - 🟠 **laranja**: tem só e-mail **ou** só telefone
-  - ⚪ **cinza**: nenhum contato com aquele cargo (ou contato sem e-mail nem telefone)
+  - 🟢 **verde**: tem o e-mail do contato do cargo **e** o telefone da prefeitura
+  - 🟠 **laranja**: tem só um dos dois
+  - ⚪ **cinza**: nenhum dos dois
 - Filtrar por UF (várias), status (cor) e nome da cidade; ordenar por UF, cidade ou status.
 - Resumo no topo: quantas verdes, laranjas e cinzas no filtro atual.
-- Abrir uma prefeitura, ver os contatos daquele cargo, **editar** um existente (ex.: completar o
-  telefone que falta) ou **cadastrar um novo** já com prefeitura e cargo preenchidos.
+- Abrir uma prefeitura, ver e corrigir o telefone dela, ver os contatos daquele cargo,
+  **editar** um existente (nome e e-mail) ou **cadastrar um novo** já com prefeitura e cargo
+  preenchidos.
+
+> **Revisão (Daniel, 2026-11-26, depois da 1ª publicação):** do contato só se controla o
+> e-mail — a equipe liga para o número da prefeitura. O telefone que conta passou a ser
+> `empresas.telefones`; telefone e WhatsApp do contato deixaram de contar e saíram do
+> formulário (o que já está gravado é preservado). Daniel escolheu esta regra (laranja = só um
+> dos dois) em vez de "o e-mail decide", sabendo que prefeitura com telefone e sem e-mail do
+> cargo fica laranja.
 - Depois de salvar, a cor da linha atualiza sem perder filtros nem posição.
 
 ## Não-objetivos
@@ -55,11 +63,10 @@ sobreviver a um recarregamento, e a lista precisa de espaço.
 - As três cores e suas regras, como acima.
 
 **Minhas — conferir**
-1. **Vários contatos do mesmo cargo na mesma prefeitura** (219 casos no banco local): a cor
-   considera todos juntos. Se um tem e-mail e outro tem telefone, a prefeitura fica verde.
-2. **Telefone que conta**: `telefones_json` não vazio ou `whatsapp_pessoal` preenchido, do
-   contato. O telefone geral da prefeitura (`empresas.telefones`) **não** conta — é da
-   prefeitura, não do cargo.
+1. **Vários contatos do mesmo cargo na mesma prefeitura** (219 casos no banco local): basta
+   um deles ter e-mail válido.
+2. **Telefone que conta**: `empresas.telefones` preenchido (ver Revisão acima). Gravado pelo
+   modal via `PATCH /empresas/:id/telefones`, que mexe só nessa coluna.
 3. **E-mail que conta**: e-mail em `emails_json` que **não** esteja em `emails_falhos`
    (comparação sem diferenciar maiúsculas). Um e-mail que voltou com erro não é contato
    útil; a prefeitura cai de cor e sinaliza que precisa pesquisar de novo.
@@ -72,19 +79,21 @@ sobreviver a um recarregamento, e a lista precisa de espaço.
 ## Peças
 
 **Backend** — `GET /empresas/prospeccao?cargo=<nome>&tipo_orgao=<tipo>` (com `verificarToken`).
-Devolve todas as empresas do tipo, cada uma com `id, nome, cidade, estado, tem_email,
-tem_telefone` e os contatos daquele cargo (`id, nome, emails, telefones, whatsapp_pessoal`).
-Cálculo em SQL a partir de `contatos` + `emails_falhos`. Somente leitura.
+Devolve todas as empresas do tipo (`id, nome, cidade, estado, tipo_orgao, telefones`), cada
+uma com os contatos daquele cargo e seus `emails_com_erro`. A cor é calculada no frontend
+(`coberturaDoCargo`). Somente leitura. `PATCH /empresas/:id/telefones` grava só o telefone do
+órgão.
 
 **Frontend**
 - `src/pages/Prospeccao.jsx` — a tela; filtros e ordenação no endereço (`useSearchParams`),
   filtro/ordenação/paginação no cliente (2.600 linhas é leve).
 - Rota em `App.jsx`. A permissão vem sozinha: `pathParaModulo` casa `/empresas/...` com o
   módulo `empresas`.
-- Função pura que transforma `tem_email`/`tem_telefone` em cor, com teste (vitest).
-- Modal da prefeitura: lista contatos do cargo, edita via `PUT /contatos/:id`, cria via
-  `POST /contatos` com `empresa_id` e o cargo já marcados. Depois de salvar, recarrega os dados
-  e mantém filtros e página.
+- Função pura `coberturaDoCargo(contatos, telefonesOrgao)` que dá a cor, com teste (vitest).
+- Modal da prefeitura: mostra e edita o telefone do órgão, lista contatos do cargo, edita nome
+  e e-mail via `PUT /contatos/:id` (reenviando o resto como estava), cria via `POST /contatos`
+  com `empresa_id` e o cargo já marcados. Depois de salvar, recarrega os dados e mantém filtros
+  e página.
 
 ## Restrições
 

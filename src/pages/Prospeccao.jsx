@@ -6,7 +6,7 @@ import { useToast } from '../componentes/Toast.jsx';
 import { StatusCobertura } from '../componentes/StatusCobertura.jsx';
 import { ModalProspeccaoOrgao } from '../componentes/ModalProspeccaoOrgao.jsx';
 import { TIPOS_ORGAO } from '../constants/tiposOrgao.js';
-import { STATUS_COBERTURA, emailsValidos, telefonesDoContato } from '../utils/prospeccao.js';
+import { STATUS_COBERTURA, emailsValidos } from '../utils/prospeccao.js';
 import {
   lerFiltrosDaUrl, filtrosParaUrl, montarLinhas, filtrarLinhas, ordenarLinhas, contarPorStatus, ufsPresentes,
 } from '../utils/prospeccaoLista.js';
@@ -14,14 +14,13 @@ import {
 const ITENS_POR_PAGINA = 50;
 const ORDEM_CONTADORES = [STATUS_COBERTURA.VAZIO, STATUS_COBERTURA.PARCIAL, STATUS_COBERTURA.COMPLETO];
 
-/** Primeiro contato, primeiro e-mail válido e primeiro telefone entre os contatos do cargo. */
+/** Primeiro contato e primeiro e-mail válido entre os contatos do cargo. */
 function resumoContato(linha) {
   const contatos = linha.contatos || [];
   if (!contatos.length) return null;
   return {
     nome: contatos[0].nome,
     email: contatos.flatMap(emailsValidos)[0] || null,
-    telefone: contatos.flatMap(telefonesDoContato)[0] || null,
     extras: contatos.length - 1,
   };
 }
@@ -146,7 +145,7 @@ export function Prospeccao() {
             <i className="fa-solid fa-arrow-left"></i> Órgãos Públicos
           </VoltarLink>
           <Title>Prospecção por Cargo</Title>
-          <Subtitle>Veja em quais órgãos o contato do cargo já foi levantado e complete o que falta.</Subtitle>
+          <Subtitle>Veja em quais órgãos já há o e-mail do cargo e o telefone do órgão, e complete o que falta.</Subtitle>
         </div>
         {filtros.cargo && (
           <AtualizarButton type="button" onClick={recarregar} title="Buscar de novo (ex.: contatos cadastrados em outra aba)">
@@ -223,17 +222,19 @@ export function Prospeccao() {
                     <SortableTh $active={filtros.ordem === 'status'} onClick={() => ordenarPor('status')}>Status {setaOrdem('status')}</SortableTh>
                     <SortableTh $active={filtros.ordem === 'uf'} onClick={() => ordenarPor('uf')}>UF {setaOrdem('uf')}</SortableTh>
                     <SortableTh $active={filtros.ordem === 'cidade'} onClick={() => ordenarPor('cidade')}>Órgão {setaOrdem('cidade')}</SortableTh>
-                    <th>Contato do cargo</th>
+                    <th>Telefone do órgão</th>
+                    <th>E-mail do cargo</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
                   {linhasDaPagina.length === 0 && (
-                    <tr><td colSpan={5}><EmptyMsg>Nenhum órgão com esses filtros.</EmptyMsg></td></tr>
+                    <tr><td colSpan={6}><EmptyMsg>Nenhum órgão com esses filtros.</EmptyMsg></td></tr>
                   )}
                   {linhasDaPagina.map((linha) => {
                     const resumo = resumoContato(linha);
                     const vazio = linha.cobertura.status === STATUS_COBERTURA.VAZIO;
+                    const telefone = String(linha.telefones || '').trim();
                     return (
                       <tr key={linha.id}>
                         <td data-label="Status"><StatusCobertura status={linha.cobertura.status} /></td>
@@ -242,12 +243,14 @@ export function Prospeccao() {
                           <div className="orgao">{linha.nome}</div>
                           {linha.cidade && linha.cidade !== linha.nome && <div className="meta">{linha.cidade}</div>}
                         </td>
-                        <td data-label="Contato do cargo">
+                        <td data-label="Telefone do órgão" className="telefone">
+                          {telefone ? <><i className="fa-solid fa-phone"></i> {telefone}</> : <em>sem telefone</em>}
+                        </td>
+                        <td data-label="E-mail do cargo">
                           {resumo ? (
                             <div className="resumo">
                               <strong>{resumo.nome}{resumo.extras > 0 && <span className="extras"> +{resumo.extras}</span>}</strong>
                               <span><i className="fa-solid fa-envelope"></i> {resumo.email || <em>sem e-mail</em>}</span>
-                              <span><i className="fa-solid fa-phone"></i> {resumo.telefone || <em>sem telefone</em>}</span>
                             </div>
                           ) : <span className="text-muted">—</span>}
                         </td>
@@ -356,7 +359,7 @@ const Panel = styled.div`
 `;
 const TabelaResponsiva = styled.div`overflow-x: auto;`;
 const Table = styled.table`
-  width: 100%; border-collapse: collapse; min-width: 700px;
+  width: 100%; border-collapse: collapse; min-width: 820px;
   th { text-align: left; padding: 15px 20px; background: #fbfbfc; color: #6c757d; font-size: 0.8rem; text-transform: uppercase; border-bottom: 2px solid #edf2f9; }
   td { padding: 13px 20px; border-bottom: 1px solid #edf2f9; color: #2c3e50; vertical-align: middle; }
   tbody tr:hover { background: #f8fafc; }
@@ -365,6 +368,8 @@ const Table = styled.table`
   .meta { font-size: 0.82rem; color: #64748b; margin-top: 2px; }
   .resumo { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; color: #64748b;
     strong { color: #2c3e50; font-size: 0.92rem; } .extras { color: #007bff; font-weight: 700; }
+    i { width: 14px; color: #94a3b8; } em { color: #b45309; } }
+  .telefone { font-size: 0.85rem; color: #475569; max-width: 220px; word-break: break-word;
     i { width: 14px; color: #94a3b8; } em { color: #b45309; } }
   .text-muted { color: #a0aec0; }
   .acao { text-align: right; }
