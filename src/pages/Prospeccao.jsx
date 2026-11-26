@@ -4,6 +4,7 @@ import axios from 'axios';
 import styled from 'styled-components';
 import { useToast } from '../componentes/Toast.jsx';
 import { StatusCobertura } from '../componentes/StatusCobertura.jsx';
+import { ModalProspeccaoOrgao } from '../componentes/ModalProspeccaoOrgao.jsx';
 import { TIPOS_ORGAO } from '../constants/tiposOrgao.js';
 import { STATUS_COBERTURA, emailsValidos, telefonesDoContato } from '../utils/prospeccao.js';
 import {
@@ -36,7 +37,7 @@ export function Prospeccao() {
   const [resposta, setResposta] = useState({ chave: '', dados: [] });
   const [versao, setVersao] = useState(0);
   const [pagina, setPagina] = useState(1);
-  const [, setEmpresaAbertaId] = useState(null);
+  const [empresaAbertaId, setEmpresaAbertaId] = useState(null);
 
   const getHeaders = useCallback(() => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }), []);
 
@@ -50,7 +51,7 @@ export function Prospeccao() {
     let ativo = true;
     axios.get(`${API_URL}/cargos`, getHeaders())
       .then((res) => { if (ativo) setCargos((res.data || []).map((c) => c.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'))); })
-      .catch(() => { if (ativo) mostrar('Erro ao carregar os cargos.', 'error'); });
+      .catch(() => { if (ativo) mostrar('Erro ao carregar os cargos.', 'erro'); });
     return () => { ativo = false; };
   }, [API_URL, getHeaders, mostrar]);
 
@@ -63,7 +64,7 @@ export function Prospeccao() {
       .then((res) => { if (ativo) setResposta({ chave: `${filtros.cargo}|${filtros.tipo}`, dados: res.data || [] }); })
       .catch((erro) => {
         if (!ativo) return;
-        mostrar(erro.response?.data?.erro || 'Erro ao carregar a prospecção.', 'error');
+        mostrar(erro.response?.data?.erro || 'Erro ao carregar a prospecção.', 'erro');
         setResposta((anterior) => (anterior.chave === `${filtros.cargo}|${filtros.tipo}` ? anterior : { chave: `${filtros.cargo}|${filtros.tipo}`, dados: [] }));
       });
     return () => { ativo = false; };
@@ -85,6 +86,10 @@ export function Prospeccao() {
     () => ordenarLinhas(filtrarLinhas(semFiltroStatus, { status: filtros.status }), filtros.ordem, filtros.dir),
     [semFiltroStatus, filtros.status, filtros.ordem, filtros.dir],
   );
+
+  // O modal lê da lista completa (não da filtrada): ao salvar, a linha pode
+  // mudar de cor e sair do filtro de status, e o modal continua aberto.
+  const linhaAberta = empresaAbertaId ? linhas.find((l) => l.id === empresaAbertaId) : null;
 
   const totalPaginas = Math.max(1, Math.ceil(visiveis.length / ITENS_POR_PAGINA));
   const paginaAtual = Math.min(pagina, totalPaginas);
@@ -243,6 +248,17 @@ export function Prospeccao() {
             </PaginationContainer>
           </Panel>
         </>
+      )}
+
+      {linhaAberta && (
+        <ModalProspeccaoOrgao
+          linha={linhaAberta}
+          cargo={filtros.cargo}
+          apiUrl={API_URL}
+          getHeaders={getHeaders}
+          onFechar={() => setEmpresaAbertaId(null)}
+          onSalvo={recarregar}
+        />
       )}
     </PageContainer>
   );
