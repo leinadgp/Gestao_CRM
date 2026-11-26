@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import styled from 'styled-components';
@@ -36,7 +36,12 @@ export function Prospeccao() {
   const [cargos, setCargos] = useState([]);
   const [resposta, setResposta] = useState({ chave: '', dados: [] });
   const [versao, setVersao] = useState(0);
+  const [atualizando, setAtualizando] = useState(false);
   const [pagina, setPagina] = useState(1);
+  // A busca filtra pelo estado local e só depois vai para a URL: input
+  // controlado direto pela URL perde letras (o router atualiza em transição).
+  const [busca, setBusca] = useState(() => searchParams.get('busca') || '');
+  const timerBusca = useRef(null);
   const [empresaAbertaId, setEmpresaAbertaId] = useState(null);
 
   const getHeaders = useCallback(() => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }), []);
@@ -61,16 +66,28 @@ export function Prospeccao() {
     const params = { cargo: filtros.cargo };
     if (filtros.tipo !== 'todos') params.tipo_orgao = filtros.tipo;
     axios.get(`${API_URL}/empresas/prospeccao`, { ...getHeaders(), params })
-      .then((res) => { if (ativo) setResposta({ chave: `${filtros.cargo}|${filtros.tipo}`, dados: res.data || [] }); })
+      .then((res) => {
+        if (!ativo) return;
+        setResposta({ chave: `${filtros.cargo}|${filtros.tipo}`, dados: res.data || [] });
+        setAtualizando(false);
+      })
       .catch((erro) => {
         if (!ativo) return;
+        setAtualizando(false);
         mostrar(erro.response?.data?.erro || 'Erro ao carregar a prospecção.', 'erro');
         setResposta((anterior) => (anterior.chave === `${filtros.cargo}|${filtros.tipo}` ? anterior : { chave: `${filtros.cargo}|${filtros.tipo}`, dados: [] }));
       });
     return () => { ativo = false; };
   }, [API_URL, getHeaders, mostrar, filtros.cargo, filtros.tipo, versao]);
 
-  const recarregar = useCallback(() => setVersao((v) => v + 1), []);
+  // Enquanto `atualizando`, o modal bloqueia Editar/Novo contato: a lista na
+  // tela ainda é a de antes do último salvamento.
+  const recarregar = useCallback(() => {
+    setAtualizando(true);
+    setVersao((v) => v + 1);
+  }, []);
+
+  useEffect(() => () => clearTimeout(timerBusca.current), []);
 
   const linhas = useMemo(
     () => (chave && resposta.chave === chave ? montarLinhas(resposta.dados) : []),
@@ -78,8 +95,8 @@ export function Prospeccao() {
   );
   const ufsDisponiveis = useMemo(() => ufsPresentes(linhas), [linhas]);
   const semFiltroStatus = useMemo(
-    () => filtrarLinhas(linhas, { ufs: filtros.ufs, busca: filtros.busca, status: '' }),
-    [linhas, filtros.ufs, filtros.busca],
+    () => filtrarLinhas(linhas, { ufs: filtros.ufs, busca, status: '' }),
+    [linhas, filtros.ufs, busca],
   );
   const contagem = useMemo(() => contarPorStatus(semFiltroStatus), [semFiltroStatus]);
   const visiveis = useMemo(
@@ -96,8 +113,17 @@ export function Prospeccao() {
   const linhasDaPagina = visiveis.slice((paginaAtual - 1) * ITENS_POR_PAGINA, paginaAtual * ITENS_POR_PAGINA);
 
   function atualizarFiltros(parcial) {
-    setSearchParams(filtrosParaUrl({ ...filtros, ...parcial }), { replace: true });
+    setSearchParams(filtrosParaUrl({ ...filtros, busca, ...parcial }), { replace: true });
     setPagina(1);
+  }
+
+  function mudarBusca(valor) {
+    setBusca(valor);
+    setPagina(1);
+    clearTimeout(timerBusca.current);
+    timerBusca.current = setTimeout(() => {
+      setSearchParams((atual) => filtrosParaUrl({ ...lerFiltrosDaUrl(atual), busca: valor }), { replace: true });
+    }, 400);
   }
 
   function alternarUf(uf) {
@@ -150,8 +176,8 @@ export function Prospeccao() {
           <input
             type="text"
             placeholder="Buscar órgão ou cidade..."
-            value={filtros.busca}
-            onChange={(e) => atualizarFiltros({ busca: e.target.value })}
+            value={busca}
+            onChange={(e) => mudarBusca(e.target.value)}
           />
         </SearchWrapper>
       </FilterBar>
@@ -256,6 +282,7 @@ export function Prospeccao() {
           cargo={filtros.cargo}
           apiUrl={API_URL}
           getHeaders={getHeaders}
+          atualizando={atualizando}
           onFechar={() => setEmpresaAbertaId(null)}
           onSalvo={recarregar}
         />

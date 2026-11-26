@@ -23,7 +23,7 @@ const telefonesProprios = (contato) => {
  * Modal de um órgão na prospecção: mostra os contatos do cargo, edita um
  * existente ou cadastra um novo já ligado ao órgão e ao cargo.
  */
-export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, onFechar, onSalvo }) {
+export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, atualizando = false, onFechar, onSalvo }) {
   const mostrar = useToast();
   // null = só a lista; 'novo' = formulário vazio; objeto = editando aquele contato
   const [editando, setEditando] = useState(null);
@@ -32,6 +32,10 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, onFecha
   // Trava síncrona: o estado `salvando` só muda no próximo render, então dois
   // cliques no mesmo instante passariam pela checagem e criariam dois contatos.
   const travaSalvar = useRef(false);
+  const [carregandoContatoId, setCarregandoContatoId] = useState(null);
+  // A lista do modal pode ser de horas atrás (ou de antes do último salvar).
+  // Enquanto ela recarrega, nada de editar/criar a partir dela.
+  const bloqueado = atualizando || carregandoContatoId !== null;
 
   // Esc fecha primeiro o formulário (sem perder o modal), depois o modal.
   useEffect(() => {
@@ -49,14 +53,31 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, onFecha
     setEditando('novo');
   }
 
-  function abrirEdicao(contato) {
-    setForm({
-      nome: contato.nome || '',
-      emails: todosEmails(contato).join(', '),
-      telefones: telefonesProprios(contato).join(', '),
-      whatsapp: contato.whatsapp_pessoal || '',
-    });
-    setEditando(contato);
+  // O PUT sobrescreve o contato inteiro, então a base da edição é o contato
+  // como está no servidor agora — não a cópia da lista, que pode não ter o que
+  // outra pessoa gravou depois (observação, congelamento...).
+  async function abrirEdicao(contato) {
+    setCarregandoContatoId(contato.id);
+    try {
+      const res = await axios.get(`${apiUrl}/contatos/${contato.id}/detalhes`, getHeaders());
+      if (!res.data?.contato) {
+        mostrar('Este contato não existe mais.', 'erro');
+        onSalvo();
+        return;
+      }
+      const atual = { ...res.data.contato, emails_com_erro: contato.emails_com_erro };
+      setForm({
+        nome: atual.nome || '',
+        emails: todosEmails(atual).join(', '),
+        telefones: telefonesProprios(atual).join(', '),
+        whatsapp: atual.whatsapp_pessoal || '',
+      });
+      setEditando(atual);
+    } catch (erro) {
+      mostrar(erro.response?.data?.erro || 'Não foi possível carregar o contato.', 'erro');
+    } finally {
+      setCarregandoContatoId(null);
+    }
   }
 
   async function salvar(e) {
@@ -97,6 +118,7 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, onFecha
             <div className="sub">
               <span><i className="fa-solid fa-id-badge"></i> {cargo}</span>
               <StatusCobertura status={linha.cobertura.status} />
+              {atualizando && <span className="atualizando"><i className="fa-solid fa-rotate fa-spin"></i> Atualizando…</span>}
             </div>
           </div>
           <FecharButton type="button" onClick={onFechar} aria-label="Fechar" disabled={salvando}>&times;</FecharButton>
@@ -158,15 +180,15 @@ export function ModalProspeccaoOrgao({ linha, cargo, apiUrl, getHeaders, onFecha
                           {!validos.length && <span className="falta">sem e-mail válido</span>}
                           {!telefones.length && !whatsapp && <span className="falta">sem telefone</span>}
                         </div>
-                        <BotaoSecundario type="button" onClick={() => abrirEdicao(contato)}>
-                          <i className="fa-solid fa-pen"></i> Editar
+                        <BotaoSecundario type="button" onClick={() => abrirEdicao(contato)} disabled={bloqueado}>
+                          <i className="fa-solid fa-pen"></i> {carregandoContatoId === contato.id ? 'Abrindo…' : 'Editar'}
                         </BotaoSecundario>
                       </ItemContato>
                     );
                   })}
                 </Lista>
               )}
-              <BotaoPrimario type="button" onClick={abrirNovo} className="novo">
+              <BotaoPrimario type="button" onClick={abrirNovo} className="novo" disabled={bloqueado}>
                 <i className="fa-solid fa-plus"></i> Novo contato
               </BotaoPrimario>
             </>
@@ -189,6 +211,7 @@ const Cabecalho = styled.div`
   display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; padding: 20px 25px; border-bottom: 1px solid #edf2f9;
   h3 { margin: 0; font-size: 1.3rem; color: #2c3e50; .uf { color: #64748b; font-weight: 600; } }
   .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; font-size: 0.9rem; color: #64748b; i { color: #94a3b8; } }
+  .atualizando { color: #007bff; font-size: 0.85rem; font-weight: 600; i { color: #007bff; } }
 `;
 const FecharButton = styled.button`
   background: none; border: none; font-size: 2rem; line-height: 1; cursor: pointer; color: #a0aec0;
