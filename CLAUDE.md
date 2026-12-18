@@ -1,7 +1,7 @@
 # CRM — Frontend (React + Vite)
 
 Interface do CRM. Consome a API do backend, que vive em outro repositório:
-`leinadgp/server-CRUD`, pasta `Desktop/server CRUD`.
+`leinadgp/server-CRUD`, pasta `Desktop/CRM Gestao/server-CRUD`.
 
 **O frontend não fala com o banco de dados.** Todo acesso a dados passa pela API. Se algo
 precisa de tabela ou coluna nova, a mudança é no backend — veja o `CLAUDE.md` de lá.
@@ -28,6 +28,10 @@ Push na `main` **já publica sozinho**. Por isso nada entra na `main` sem aprova
 
 Backend rodando em `http://localhost:3001` (repositório do backend, `npm run dev`), que por
 sua vez usa o banco `crm_dev` em `localhost:5433`.
+
+> O servidor PostgreSQL local (PG 18, porta 5433) é **compartilhado com o projeto Gestão
+> Consultoria**, com o mesmo usuário `gestao` e bancos separados. Regras no `CLAUDE.md` do
+> backend, seção "Banco local compartilhado com o Gestão Consultoria".
 
 O `.env` mantém o padrão de comentar as URLs em vez de apagá-las:
 
